@@ -1,0 +1,70 @@
+// TA Agent System — Market Structure Scanner
+// Sends webhook alert when BOS or CHoCH is detected
+// Connect to your FastAPI endpoint via TradingView Alerts
+
+//@version=5
+indicator("TA Agent | Market Structure", overlay=true, max_bars_back=500)
+
+// ── Inputs ──────────────────────────────────────────────────────────────
+swingLen    = input.int(5,  "Swing Length",    minval=2, maxval=20)
+showLabels  = input.bool(true, "Show BOS/CHoCH Labels")
+bullColor   = input.color(color.new(#00C853, 0), "Bull Color")
+bearColor   = input.color(color.new(#FF1744, 0), "Bear Color")
+
+// ── Swing High / Low Detection ───────────────────────────────────────────
+swingHigh = ta.pivothigh(high, swingLen, swingLen)
+swingLow  = ta.pivotlow(low,  swingLen, swingLen)
+
+var float lastSH = na
+var float lastSL = na
+var float prevSH = na
+var float prevSL = na
+
+if not na(swingHigh)
+    prevSH := lastSH
+    lastSH := swingHigh
+
+if not na(swingLow)
+    prevSL := lastSL
+    lastSL := swingLow
+
+// ── Structure Detection ──────────────────────────────────────────────────
+HH = not na(lastSH) and not na(prevSH) and lastSH > prevSH
+LH = not na(lastSH) and not na(prevSH) and lastSH < prevSH
+HL = not na(lastSL) and not na(prevSL) and lastSL > prevSL
+LL = not na(lastSL) and not na(prevSL) and lastSL < prevSL
+
+bullishStructure = HH and HL
+bearishStructure = LH and LL
+
+// BOS: continuation; CHoCH: reversal
+var string prevTrend = "neutral"
+BOS_Bull  = bullishStructure and prevTrend == "bullish"
+BOS_Bear  = bearishStructure and prevTrend == "bearish"
+CHoCH_Bull = bullishStructure and prevTrend == "bearish"
+CHoCH_Bear = bearishStructure and prevTrend == "bullish"
+
+if bullishStructure
+    prevTrend := "bullish"
+else if bearishStructure
+    prevTrend := "bearish"
+
+// ── Visuals ───────────────────────────────────────────────────────────────
+plotshape(showLabels and BOS_Bull,  "BOS ↑",  shape.labelup,   location.belowbar, bullColor, text="BOS", size=size.small)
+plotshape(showLabels and BOS_Bear,  "BOS ↓",  shape.labeldown, location.abovebar, bearColor, text="BOS", size=size.small)
+plotshape(showLabels and CHoCH_Bull,"CHoCH ↑",shape.labelup,   location.belowbar, bullColor, text="CHoCH", size=size.normal)
+plotshape(showLabels and CHoCH_Bear,"CHoCH ↓",shape.labeldown, location.abovebar, bearColor, text="CHoCH", size=size.normal)
+
+// Last swing lines
+var line shLine = na
+var line slLine = na
+if not na(swingHigh)
+    shLine := line.new(bar_index[swingLen], swingHigh, bar_index, swingHigh, color=bearColor, style=line.style_dashed, width=1)
+if not na(swingLow)
+    slLine := line.new(bar_index[swingLen], swingLow,  bar_index, swingLow,  color=bullColor, style=line.style_dashed, width=1)
+
+// ── Alert Conditions (set up in TradingView Alert dialog) ─────────────────
+alertcondition(BOS_Bull,   "BOS Bullish",   "BOS Bullish on {{ticker}} | TF: {{interval}} | Price: {{close}}")
+alertcondition(BOS_Bear,   "BOS Bearish",   "BOS Bearish on {{ticker}} | TF: {{interval}} | Price: {{close}}")
+alertcondition(CHoCH_Bull, "CHoCH Bullish", "CHoCH Bullish on {{ticker}} | Potential reversal | Price: {{close}}")
+alertcondition(CHoCH_Bear, "CHoCH Bearish", "CHoCH Bearish on {{ticker}} | Potential reversal | Price: {{close}}")

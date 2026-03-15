@@ -1,0 +1,80 @@
+// TA Agent System — Demand & Supply Zone Mapper
+// Detects RBR, DBR, RBD, DBD zones with impulse strength scoring
+
+//@version=5
+indicator("TA Agent System — Demand & Supply Zones", overlay=true, max_boxes_count=50)
+
+// ─── Inputs ─────────────────────────────────────────────────────────────────
+base_bars     = input.int(3, "Max Base Bars", minval=1, maxval=8)
+impulse_pct   = input.float(1.5, "Min Impulse %", step=0.5)
+show_demand   = input.bool(true, "Show Demand Zones")
+show_supply   = input.bool(true, "Show Supply Zones")
+show_fresh    = input.bool(true, "Highlight Fresh Zones Only")
+
+demand_color  = input.color(color.new(color.green, 80), "Demand Zone Color")
+supply_color  = input.color(color.new(color.red, 80),   "Supply Zone Color")
+
+// ─── Zone Detection Logic ─────────────────────────────────────────────────────
+// A "base" is 1-N candles with small bodies (low volatility)
+// Followed by an impulse (large body candle in one direction)
+
+is_base(idx) =>
+    body = math.abs(close[idx] - open[idx])
+    range_ = high[idx] - low[idx]
+    range_ > 0 and body / range_ < 0.4  // Small body = base candle
+
+is_impulse_up(idx) =>
+    body_pct = (close[idx] - open[idx]) / open[idx] * 100
+    body_pct >= impulse_pct and close[idx] > open[idx]
+
+is_impulse_down(idx) =>
+    body_pct = (open[idx] - close[idx]) / open[idx] * 100
+    body_pct >= impulse_pct and close[idx] < open[idx]
+
+// Check for DBR (Drop-Base-Rally): demand zone
+// Pattern: down candle(s), base, up impulse
+dbr_found = false
+dbr_zone_low = 0.0
+dbr_zone_high = 0.0
+
+for i = base_bars + 2 to base_bars + 4
+    if is_impulse_down(i + base_bars) and is_base(i) and is_impulse_up(0)
+        dbr_found := true
+        // Zone = the base candles
+        dbr_zone_low  := low[i]
+        dbr_zone_high := high[i]
+        break
+
+// Check for RBD (Rally-Base-Drop): supply zone
+rbd_found = false
+rbd_zone_low = 0.0
+rbd_zone_high = 0.0
+
+for i = base_bars + 2 to base_bars + 4
+    if is_impulse_up(i + base_bars) and is_base(i) and is_impulse_down(0)
+        rbd_found := true
+        rbd_zone_low  := low[i]
+        rbd_zone_high := high[i]
+        break
+
+// Draw zones
+if show_demand and dbr_found
+    box.new(bar_index - base_bars - 3, dbr_zone_high, bar_index + 20, dbr_zone_low,
+            border_color=color.green, bgcolor=demand_color, border_width=1)
+    label.new(bar_index - base_bars - 1, dbr_zone_high, "D", style=label.style_label_down,
+              color=color.green, textcolor=color.white, size=size.tiny)
+
+if show_supply and rbd_found
+    box.new(bar_index - base_bars - 3, rbd_zone_high, bar_index + 20, rbd_zone_low,
+            border_color=color.red, bgcolor=supply_color, border_width=1)
+    label.new(bar_index - base_bars - 1, rbd_zone_low, "S", style=label.style_label_up,
+              color=color.red, textcolor=color.white, size=size.tiny)
+
+// ─── Alerts ─────────────────────────────────────────────────────────────────
+alertcondition(dbr_found,
+    "Price entering Demand Zone (DBR)",
+    '{"symbol":"{{ticker}}","signal":"demand_zone_entry","type":"DBR","price":{{close}},"timeframe":"{{interval}}"}')
+
+alertcondition(rbd_found,
+    "Price entering Supply Zone (RBD)",
+    '{"symbol":"{{ticker}}","signal":"supply_zone_entry","type":"RBD","price":{{close}},"timeframe":"{{interval}}"}')

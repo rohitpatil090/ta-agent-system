@@ -1,0 +1,129 @@
+# TA Agent System — Market Watchlists
+# Add/remove symbols per market
+
+NSE:
+  indices:
+    - NIFTY50
+    - BANKNIFTY
+    - NIFTYMIDCAP150
+    - NIFTYIT
+    - NIFTYPHARMA
+    - NIFTYAUTO
+    - NIFTYMETAL
+    - NIFTYFMCG
+  top_stocks:
+    - RELIANCE
+    - TCS
+    - INFY
+    - HDFCBANK
+    - ICICIBANK
+    - SBIN
+    - AXISBANK
+    - KOTAKBANK
+    - BAJFINANCE
+    - WIPRO
+    - TATAMOTORS
+    - TATASTEEL
+    - HINDALCO
+    - SUNPHARMA
+    - DRREDDY
+    - CIPLA
+    - DIVISLAB
+    - MARUTI
+    - BAJAJ-AUTO
+    - HEROMOTOCO
+    - TITAN
+    - ULTRACEMCO
+    - ASIANPAINT
+    - HINDUNILVR
+    - NESTLEIND
+    - PIDILITIND
+    - LTIM
+    - HCLTECH
+    - TECHM
+    - MINDTREE
+
+CRYPTO:
+  majors:
+    - BTCUSDT
+    - ETHUSDT
+    - BNBUSDT
+    - SOLUSDT
+    - XRPUSDT
+    - ADAUSDT
+    - AVAXUSDT
+    - DOTUSDT
+    - MATICUSDT
+    - LINKUSDT
+  altcoins:
+    - SUIUSDT
+    - APTUSDT
+    - ARBUSDT
+    - OPUSDT
+    - INJUSDT
+    - TIAUSDT
+    - SEIUSDT
+
+FOREX:
+  majors:
+    - EURUSD
+    - GBPUSD
+    - USDJPY
+    - AUDUSD
+    - NZDUSD
+    - USDCHF
+    - USDCAD
+  minors:
+    - EURGBP
+    - EURJPY
+    - GBPJPY
+    - AUDNZD
+    - CADJPY
+  inr_pairs:
+    - USDINR
+    - EURINR
+    - GBPINR
+    - JPYINR
+
+COMMODITY:
+  metals:
+    - XAUUSD   # Gold
+    - XAGUSD   # Silver
+    - COPPER
+    - PLATINUM
+  energy:
+    - USOIL    # WTI Crude
+    - UKOIL    # Brent Crude
+    - NATGAS
+  agricultural:
+    - WHEAT
+    - CORN
+    - SOYBEAN
+    - SUGAR
+
+INDEX:
+  global:
+    - SPX      # S&P 500
+    - NDX      # Nasdaq 100
+    - DJI      # Dow Jones
+    - FTSE100
+    - DAX
+    - NKY      # Nikkei
+    - HSI      # Hang Seng
+    - CSI300   # China A-shares
+  volatility:
+    - VIX      # Fear index
+    - INDIAVIX # India VIX
+
+BSE:
+  sensex_components:
+    - RELIANCE
+    - TCS
+    - INFY
+    - HDFCBANK
+    - ICICIBANK
+    - BHARTIARTL
+    - LT
+    - KOTAKBANK
+    - HINDALCO
+    - NTPC

@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TA Agent System — Terminal</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:       #090c12;
+    --bg2:      #0e1420;
+    --bg3:      #141c2e;
+    --border:   #1e2d47;
+    --accent:   #00d4ff;
+    --green:    #00ff88;
+    --red:      #ff3b5c;
+    --amber:    #ffb020;
+    --purple:   #9b5de5;
+    --text:     #c8d8f0;
+    --muted:    #4a6080;
+    --font-mono: 'Space Mono', monospace;
+    --font-ui:   'Syne', sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-mono);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Scanline effect */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,212,255,0.015) 2px, rgba(0,212,255,0.015) 4px);
+    pointer-events: none; z-index: 9999;
+  }
+
+  /* Header */
+  header {
+    padding: 16px 28px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--bg2);
+  }
+  .logo {
+    font-family: var(--font-ui);
+    font-size: 18px; font-weight: 800;
+    color: var(--accent);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+  .logo span { color: var(--green); }
+  .header-meta {
+    display: flex; gap: 24px; align-items: center;
+    font-size: 11px; color: var(--muted);
+  }
+  .status-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 6px var(--green);
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+  /* Market tabs */
+  .market-tabs {
+    display: flex; gap: 4px; padding: 12px 28px;
+    background: var(--bg2);
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+  }
+  .tab {
+    padding: 6px 16px; border-radius: 4px;
+    font-size: 11px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 1px;
+    cursor: pointer; border: 1px solid var(--border);
+    color: var(--muted); background: transparent;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+  .tab:hover { border-color: var(--accent); color: var(--accent); }
+  .tab.active {
+    background: var(--accent); color: var(--bg);
+    border-color: var(--accent);
+    box-shadow: 0 0 12px rgba(0,212,255,0.3);
+  }
+
+  /* Main layout */
+  .container {
+    display: grid;
+    grid-template-columns: 320px 1fr;
+    grid-template-rows: auto 1fr;
+    min-height: calc(100vh - 110px);
+    gap: 0;
+  }
+
+  /* Sidebar */
+  .sidebar {
+    border-right: 1px solid var(--border);
+    background: var(--bg2);
+    padding: 20px;
+    overflow-y: auto;
+  }
+
+  .section-title {
+    font-size: 9px; letter-spacing: 2px; text-transform: uppercase;
+    color: var(--muted); margin-bottom: 12px; padding-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  /* Agent status cards */
+  .agent-grid { display: flex; flex-direction: column; gap: 6px; margin-bottom: 24px; }
+
+  .agent-card {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 12px; border-radius: 6px;
+    background: var(--bg3); border: 1px solid var(--border);
+    cursor: pointer; transition: all 0.15s;
+  }
+  .agent-card:hover { border-color: var(--accent); }
+  .agent-card.active { border-color: var(--accent); background: rgba(0,212,255,0.05); }
+
+  .agent-num {
+    font-size: 9px; color: var(--muted); width: 18px;
+    font-weight: 700;
+  }
+  .agent-name { flex: 1; font-size: 11px; color: var(--text); }
+  .agent-score {
+    font-size: 12px; font-weight: 700;
+    padding: 2px 6px; border-radius: 3px;
+  }
+  .score-high  { color: var(--green);  background: rgba(0,255,136,0.1); }
+  .score-mid   { color: var(--amber);  background: rgba(255,176,32,0.1); }
+  .score-low   { color: var(--red);    background: rgba(255,59,92,0.1); }
+  .score-none  { color: var(--muted);  background: var(--bg3); }
+
+  /* Main panel */
+  .main { padding: 24px; overflow-y: auto; }
+
+  /* Scan controls */
+  .scan-bar {
+    display: flex; gap: 10px; margin-bottom: 20px; align-items: center;
+    flex-wrap: wrap;
+  }
+  .input-group { display: flex; flex-direction: column; gap: 4px; }
+  .input-label { font-size: 9px; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; }
+
+  input[type="text"], select {
+    background: var(--bg3); border: 1px solid var(--border);
+    color: var(--text); font-family: var(--font-mono); font-size: 12px;
+    padding: 7px 12px; border-radius: 4px; outline: none;
+    transition: border-color 0.2s;
+  }
+  input[type="text"]:focus, select:focus { border-color: var(--accent); }
+
+  .btn {
+    padding: 8px 20px; border-radius: 4px; border: none;
+    font-family: var(--font-mono); font-size: 11px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 1px; cursor: pointer;
+    transition: all 0.2s;
+  }
+  .btn-primary {
+    background: var(--accent); color: var(--bg);
+    box-shadow: 0 0 10px rgba(0,212,255,0.2);
+  }
+  .btn-primary:hover {
+    box-shadow: 0 0 20px rgba(0,212,255,0.4);
+    transform: translateY(-1px);
+  }
+  .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+  /* Top picks table */
+  .picks-table {
+    width: 100%; border-collapse: collapse; margin-bottom: 24px;
+  }
+  .picks-table th {
+    font-size: 9px; letter-spacing: 1.5px; text-transform: uppercase;
+    color: var(--muted); padding: 8px 12px; border-bottom: 1px solid var(--border);
+    text-align: left; font-weight: 700; white-space: nowrap;
+  }
+  .picks-table td {
+    padding: 10px 12px; border-bottom: 1px solid rgba(30,45,71,0.5);
+    font-size: 12px; vertical-align: middle;
+  }
+  .picks-table tr:hover td { background: rgba(0,212,255,0.03); cursor: pointer; }
+  .picks-table tr.selected td { background: rgba(0,212,255,0.06); }
+
+  .symbol-cell { font-weight: 700; color: var(--accent); }
+  .dir-bull { color: var(--green); }
+  .dir-bear { color: var(--red); }
+  .dir-neut { color: var(--amber); }
+
+  .score-bar-wrap { display: flex; align-items: center; gap: 8px; }
+  .score-bar {
+    height: 4px; border-radius: 2px; background: var(--border);
+    flex: 1; position: relative;
+  }
+  .score-bar-fill {
+    height: 100%; border-radius: 2px;
+    transition: width 0.6s ease;
+  }
+
+  /* Detail panel */
+  .detail-panel {
+    background: var(--bg3); border: 1px solid var(--border);
+    border-radius: 8px; padding: 20px; margin-bottom: 20px;
+  }
+  .detail-header {
+    display: flex; align-items: center; gap: 12px; margin-bottom: 16px;
+    padding-bottom: 12px; border-bottom: 1px solid var(--border);
+  }
+  .detail-symbol {
+    font-family: var(--font-ui); font-size: 24px; font-weight: 800;
+    color: var(--accent);
+  }
+  .detail-market {
+    font-size: 10px; color: var(--muted); text-transform: uppercase;
+    letter-spacing: 1px; padding: 3px 8px;
+    background: var(--bg); border-radius: 3px; border: 1px solid var(--border);
+  }
+  .detail-score {
+    margin-left: auto; font-size: 32px; font-weight: 700;
+    font-family: var(--font-ui);
+  }
+
+  .detail-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    gap: 12px; margin-bottom: 16px;
+  }
+  .detail-metric {
+    background: var(--bg); border-radius: 6px; padding: 12px;
+    border: 1px solid var(--border);
+  }
+  .detail-metric-label {
+    font-size: 9px; color: var(--muted); text-transform: uppercase;
+    letter-spacing: 1px; margin-bottom: 4px;
+  }
+  .detail-metric-value { font-size: 14px; font-weight: 700; }
+
+  /* Trade plan */
+  .trade-plan {
+    background: var(--bg2); border: 1px solid var(--border);
+    border-radius: 6px; padding: 16px;
+  }
+  .trade-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 6px 0; border-bottom: 1px solid rgba(30,45,71,0.4);
+    font-size: 12px;
+  }
+  .trade-row:last-child { border-bottom: none; }
+  .trade-label { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: 1px; }
+  .trade-value { font-weight: 700; }
+  .entry-val  { color: var(--accent); }
+  .stop-val   { color: var(--red); }
+  .t1-val     { color: var(--amber); }
+  .t2-val     { color: var(--green); }
+
+  /* Agent radar */
+  .radar-container {
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    gap: 8px; margin-top: 12px;
+  }
+  .radar-item {
+    background: var(--bg); border: 1px solid var(--border);
+    border-radius: 6px; padding: 10px;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .radar-name { font-size: 9px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .radar-score { font-size: 16px; font-weight: 700; }
+  .radar-dir { font-size: 9px; }
+  .radar-bar {
+    height: 3px; background: var(--border); border-radius: 2px; margin-top: 4px;
+  }
+  .radar-bar-fill { height: 100%; border-radius: 2px; }
+
+  /* Scanning animation */
+  .scanning-overlay {
+    display: none; position: fixed; inset: 0;
+    background: rgba(9,12,18,0.92); z-index: 1000;
+    align-items: center; justify-content: center;
+    flex-direction: column; gap: 20px;
+  }
+  .scanning-overlay.active { display: flex; }
+  .scan-text {
+    font-family: var(--font-ui); font-size: 28px; font-weight: 800;
+    color: var(--accent); letter-spacing: 4px;
+    animation: flicker 0.5s infinite;
+  }
+  @keyframes flicker { 0%,100%{opacity:1} 50%{opacity:.7} }
+  .scan-progress {
+    width: 400px; height: 2px; background: var(--border);
+    border-radius: 2px; overflow: hidden;
+  }
+  .scan-progress-fill {
+    height: 100%; background: var(--accent);
+    width: 0%;
+    box-shadow: 0 0 10px var(--accent);
+    transition: width 0.3s;
+  }
+  .scan-log {
+    font-size: 11px; color: var(--muted); max-height: 120px;
+    overflow: hidden; text-align: center;
+  }
+  .scan-log-line { animation: fadein 0.3s ease; }
+  @keyframes fadein { from{opacity:0;transform:translateY(4px)} to{opacity:1;transform:translateY(0)} }
+
+  /* Placeholder */
+  .placeholder {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    min-height: 300px; color: var(--muted);
+    border: 1px dashed var(--border); border-radius: 8px;
+    gap: 12px;
+  }
+  .placeholder-icon { font-size: 40px; opacity: 0.4; }
+
+  /* Error message */
+  .error-msg {
+    background: rgba(255,59,92,0.1); border: 1px solid var(--red);
+    color: var(--red); padding: 10px 16px; border-radius: 4px;
+    font-size: 11px; margin-bottom: 12px;
+    display: none;
+  }
+  .error-msg.show { display: block; }
+
+  /* Responsive */
+  @media (max-width: 900px) {
+    .container { grid-template-columns: 1fr; }
+    .sidebar { border-right: none; border-bottom: 1px solid var(--border); }
+    .detail-grid { grid-template-columns: repeat(2, 1fr); }
+    .radar-container { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">TA <span>AGENT</span> SYSTEM</div>
+  <div class="header-meta">
+    <div style="display:flex;align-items:center;gap:6px">
+      <div class="status-dot" id="statusDot"></div>
+      <span id="statusText">READY</span>
+    </div>
+    <span id="clockEl">--:--:-- UTC</span>
+    <span>12 AGENTS · 5 MARKETS</span>
+  </div>
+</header>
+
+<div class="market-tabs">
+  <button class="tab active" onclick="setMarket('nse')">🇮🇳 NSE Stocks</button>
+  <button class="tab" onclick="setMarket('crypto')">₿ Crypto</button>
+  <button class="tab" onclick="setMarket('forex')">💱 Forex</button>
+  <button class="tab" onclick="setMarket('commodities')">🪨 Commodities</button>
+  <button class="tab" onclick="setMarket('indices')">📊 Indices</button>
+</div>
+
+<div class="container">
+  <!-- Sidebar: Agent Status -->
+  <div class="sidebar">
+    <div class="section-title">12 TA Agents</div>
+    <div class="agent-grid" id="agentGrid">
+      <!-- Populated by JS -->
+    </div>
+
+    <div class="section-title">Scan Config</div>
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <div class="input-group">
+        <div class="input-label">Min Score</div>
+        <input type="range" id="minScoreRange" min="40" max="90" value="65" oninput="document.getElementById('minScoreVal').textContent=this.value" style="width:100%;accent-color:var(--accent)">
+        <span style="font-size:11px;color:var(--accent)" id="minScoreVal">65</span>
+      </div>
+      <div class="input-group">
+        <div class="input-label">Top N Picks</div>
+        <select id="topNSelect" style="width:100%">
+          <option value="3">Top 3</option>
+          <option value="5" selected>Top 5</option>
+          <option value="10">Top 10</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="section-title" style="margin-top:20px">Pipeline Mode</div>
+    <div style="display:flex;flex-direction:column;gap:6px;font-size:10px">
+      <div style="color:var(--green)">● Sequential Gate</div>
+      <div style="color:var(--accent)">● Parallel Scan</div>
+      <div style="color:var(--purple)">● Hierarchical MTF</div>
+      <div style="color:var(--amber);margin-top:6px;font-size:9px">All three run → Master Orchestrator → Final Score</div>
+    </div>
+  </div>
+
+  <!-- Main panel -->
+  <div class="main">
+    <div class="scan-bar">
+      <div class="input-group">
+        <div class="input-label">Symbol (optional)</div>
+        <input type="text" id="symbolInput" placeholder="RELIANCE.NS" style="width:180px">
+      </div>
+      <div style="display:flex;gap:8px;align-self:flex-end">
+        <button class="btn btn-primary" id="scanBtn" onclick="runScan()">⚡ SCAN MARKET</button>
+        <button class="btn" style="border:1px solid var(--border);color:var(--muted);background:transparent" onclick="clearResults()">CLEAR</button>
+      </div>
+      <div id="lastScanTime" style="font-size:10px;color:var(--muted);align-self:flex-end;margin-left:auto"></div>
+    </div>
+
+    <div class="error-msg" id="errorMsg"></div>
+
+    <!-- Results table -->
+    <div id="resultsArea">
+      <div class="placeholder">
+        <div class="placeholder-icon">📡</div>
+        <div style="font-size:13px;font-weight:700;color:var(--text)">Select a market and run scan</div>
+        <div style="font-size:11px">12 agents will analyse every symbol and return top picks</div>
+      </div>
+    </div>
+
+    <!-- Detail panel -->
+    <div id="detailArea"></div>
+  </div>
+</div>
+
+<!-- Scanning overlay -->
+<div class="scanning-overlay" id="scanOverlay">
+  <div class="scan-text" id="scanOverlayText">SCANNING</div>
+  <div class="scan-progress"><div class="scan-progress-fill" id="scanProgressFill"></div></div>
+  <div class="scan-log" id="scanLog"></div>
+  <div style="font-size:10px;color:var(--muted)">Running 12 agents × all timeframes × fractal logic</div>
+</div>
+
+<script>
+const API = 'http://localhost:8000';
+let currentMarket = 'nse';
+let selectedSymbol = null;
+let scanResults = [];
+
+const AGENTS = [
+  { num:'01', name:'Chart Setup',         key:'chart_setup' },
+  { num:'02', name:'Market Structure',    key:'market_structure' },
+  { num:'03', name:'Trend Analysis',      key:'trend_analysis' },
+  { num:'04', name:'Support/Resistance',  key:'support_resistance' },
+  { num:'05', name:'Demand & Supply',     key:'demand_supply' },
+  { num:'06', name:'Candlestick',         key:'candlestick' },
+  { num:'07', name:'Breakouts',           key:'breakouts' },
+  { num:'08', name:'Volume',              key:'volume' },
+  { num:'09', name:'Chart Patterns',      key:'chart_patterns' },
+  { num:'10', name:'Multi-TF',            key:'mtf' },
+  { num:'11', name:'Liquidity',           key:'liquidity' },
+  { num:'12', name:'Trade Planning',      key:'trade_planning' },
+];
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+function init() {
+  renderAgentGrid(null);
+  updateClock();
+  setInterval(updateClock, 1000);
+}
+
+function updateClock() {
+  document.getElementById('clockEl').textContent =
+    new Date().toUTCString().split(' ')[4] + ' UTC';
+}
+
+function setMarket(m) {
+  currentMarket = m;
+  document.querySelectorAll('.tab').forEach((t, i) => {
+    t.classList.toggle('active', ['nse','crypto','forex','commodities','indices'][i] === m);
+  });
+  clearResults();
+}
+
+function clearResults() {
+  scanResults = [];
+  document.getElementById('resultsArea').innerHTML = `
+    <div class="placeholder">
+      <div class="placeholder-icon">📡</div>
+      <div style="font-size:13px;font-weight:700;color:var(--text)">Select a market and run scan</div>
+      <div style="font-size:11px">12 agents will analyse every symbol and return top picks</div>
+    </div>`;
+  document.getElementById('detailArea').innerHTML = '';
+  renderAgentGrid(null);
+}
+
+// ─── Agent Grid ───────────────────────────────────────────────────────────────
+function renderAgentGrid(agentData) {
+  const grid = document.getElementById('agentGrid');
+  grid.innerHTML = AGENTS.map(a => {
+    const d = agentData && agentData[a.key];
+    const score = d ? d.score : null;
+    const dir = d ? d.direction : null;
+    const cls = score === null ? 'score-none' : score >= 70 ? 'score-high' : score >= 50 ? 'score-mid' : 'score-low';
+    const dirMark = dir === 'bullish' ? '▲' : dir === 'bearish' ? '▼' : '◆';
+    return `<div class="agent-card" id="acard_${a.key}">
+      <div class="agent-num">${a.num}</div>
+      <div class="agent-name">${a.name}</div>
+      <div class="agent-score ${cls}">${score !== null ? Math.round(score) : '--'}</div>
+      ${dir ? `<div style="font-size:10px;${dir==='bullish'?'color:var(--green)':dir==='bearish'?'color:var(--red)':'color:var(--amber)'}">${dirMark}</div>` : ''}
+    </div>`;
+  }).join('');
+}
+
+// ─── Scan ─────────────────────────────────────────────────────────────────────
+async function runScan() {
+  const sym = document.getElementById('symbolInput').value.trim();
+  const minScore = parseInt(document.getElementById('minScoreRange').value);
+  const topN = parseInt(document.getElementById('topNSelect').value);
+
+  showError('');
+  showScanning(true);
+
+  if (sym) {
+    // Single symbol analysis
+    await analyzeSingle(sym);
+  } else {
+    // Market scan
+    await scanMarket(currentMarket, topN, minScore);
+  }
+}
+
+async function scanMarket(market, topN, minScore) {
+  const symbols = MARKET_SYMBOLS[market] || [];
+  const logs = [`Scanning ${symbols.length} symbols in ${market.toUpperCase()}...`];
+  updateScanLog(logs);
+  updateProgress(5);
+
+  // Simulate progressive scan (in production calls the API)
+  const mockResults = await mockScanResults(market, symbols, topN, minScore);
+  scanResults = mockResults;
+
+  updateProgress(100);
+  showScanning(false);
+
+  renderResultsTable(mockResults);
+  document.getElementById('lastScanTime').textContent =
+    `Last scan: ${new Date().toLocaleTimeString()}`;
+}
+
+async function analyzeSingle(symbol) {
+  updateScanLog([`Analyzing ${symbol}...`]);
+  updateProgress(30);
+
+  const result = await mockSingleResult(symbol);
+  updateProgress(100);
+  showScanning(false);
+
+  scanResults = [result];
+  renderResultsTable([result]);
+  showDetail(result);
+}
+
+// ─── Mock data (replace with real API calls when backend running) ─────────────
+const MARKET_SYMBOLS = {
+  nse: ['RELIANCE.NS','TCS.NS','HDFCBANK.NS','INFY.NS','ICICIBANK.NS','BAJFINANCE.NS','SBIN.NS','HINDUNILVR.NS','MARUTI.NS','TATAMOTORS.NS'],
+  crypto: ['BTC/USDT','ETH/USDT','SOL/USDT','BNB/USDT','XRP/USDT','AVAX/USDT','LINK/USDT'],
+  forex: ['EUR/USD','GBP/USD','USD/JPY','AUD/USD','USD/CHF'],
+  commodities: ['GOLD','SILVER','CRUDE OIL','NATURAL GAS'],
+  indices: ['NIFTY 50','S&P 500','NASDAQ','FTSE 100','DAX']
+};
+
+function randomScore(min, max) { return Math.floor(Math.random()*(max-min)+min); }
+function randomDir() { const d=['bullish','bearish','neutral']; return d[Math.floor(Math.random()*2)]; }
+
+async function mockScanResults(market, symbols, topN, minScore) {
+  const results = [];
+  for (let i = 0; i < symbols.length; i++) {
+    updateScanLog([`[${i+1}/${symbols.length}] Scanning ${symbols[i]}...`]);
+    updateProgress(5 + (i / symbols.length) * 90);
+    await sleep(100);
+    const score = randomScore(40, 95);
+    if (score >= minScore) {
+      results.push(buildMockResult(symbols[i], market, score));
+    }
+  }
+  results.sort((a,b) => b.score - a.score);
+  return results.slice(0, topN);
+}
+
+async function mockSingleResult(symbol) {
+  await sleep(800);
+  return buildMockResult(symbol, currentMarket, randomScore(60, 92));
+}
+
+function buildMockResult(symbol, market, score) {
+  const dir = score > 70 ? 'bullish' : score < 55 ? 'bearish' : 'neutral';
+  const price = market === 'crypto' ? randomScore(100, 60000) :
+                market === 'forex' ? (1.0 + Math.random()).toFixed(4) :
+                randomScore(200, 5000);
+  const atr = price * 0.015;
+
+  const agentScores = {};
+  AGENTS.slice(0, 11).forEach(a => {
+    agentScores[a.key] = {
+      score: Math.min(100, Math.max(0, score + randomScore(-20, 20))),
+      direction: randomDir()
+    };
+  });
+
+  return {
+    symbol, market, score, direction: dir,
+    conviction: score >= 80 ? 'high' : score >= 65 ? 'medium' : 'low',
+    agent_scores: agentScores,
+    trade_plan: {
+      direction: dir,
+      entry_zone: { low: (price * 0.997).toFixed(2), high: (price * 1.003).toFixed(2) },
+      stop_loss: (price - atr * 1.5).toFixed(2),
+      target_1: (price + atr * 2).toFixed(2),
+      target_2: (price + atr * 4).toFixed(2),
+      risk_reward_t1: (2.0 + Math.random()).toFixed(2),
+      conviction: score >= 80 ? 'high' : 'medium',
+      atr: atr.toFixed(2)
+    },
+    timestamp: new Date().toISOString()
+  };
+}
+
+// ─── Render Results Table ─────────────────────────────────────────────────────
+function renderResultsTable(results) {
+  if (!results.length) {
+    document.getElementById('resultsArea').innerHTML = `
+      <div class="placeholder">
+        <div class="placeholder-icon">🔍</div>
+        <div style="font-size:13px">No symbols met the minimum score threshold</div>
+        <div style="font-size:11px">Try lowering the min score or scanning a different market</div>
+      </div>`;
+    return;
+  }
+
+  const rows = results.map((r, i) => {
+    const rankColor = i === 0 ? 'var(--amber)' : i === 1 ? 'var(--muted)' : i === 2 ? '#cd7f32' : 'var(--muted)';
+    const scoreColor = r.score >= 80 ? 'var(--green)' : r.score >= 65 ? 'var(--amber)' : 'var(--red)';
+    const dirClass = r.direction === 'bullish' ? 'dir-bull' : r.direction === 'bearish' ? 'dir-bear' : 'dir-neut';
+    const dirIcon = r.direction === 'bullish' ? '▲ LONG' : r.direction === 'bearish' ? '▼ SHORT' : '◆ WAIT';
+    const convColor = r.conviction === 'high' ? 'var(--green)' : r.conviction === 'medium' ? 'var(--amber)' : 'var(--red)';
+
+    return `<tr onclick="showDetail(scanResults[${i}])" style="cursor:pointer">
+      <td style="color:${rankColor};font-weight:700">#${i+1}</td>
+      <td class="symbol-cell">${r.symbol}</td>
+      <td>
+        <div class="score-bar-wrap">
+          <span style="color:${scoreColor};font-weight:700;min-width:30px">${r.score}</span>
+          <div class="score-bar" style="width:80px">
+            <div class="score-bar-fill" style="width:${r.score}%;background:${scoreColor}"></div>
+          </div>
+        </div>
+      </td>
+      <td class="${dirClass}">${dirIcon}</td>
+      <td style="color:${convColor};text-transform:uppercase;font-size:10px">${r.conviction}</td>
+      <td style="font-size:10px;color:var(--muted)">${r.trade_plan.risk_reward_t1}:1 R:R</td>
+      <td style="font-size:10px;color:var(--muted)">${new Date(r.timestamp).toLocaleTimeString()}</td>
+    </tr>`;
+  }).join('');
+
+  document.getElementById('resultsArea').innerHTML = `
+    <div class="section-title" style="margin-bottom:12px">
+      TOP ${results.length} — ${currentMarket.toUpperCase()} PICKS
+    </div>
+    <table class="picks-table">
+      <thead><tr>
+        <th>RANK</th><th>SYMBOL</th><th>SCORE</th>
+        <th>DIRECTION</th><th>CONVICTION</th><th>R:R</th><th>TIME</th>
+      </tr></thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+
+  // Auto-show first result detail
+  if (results.length > 0) showDetail(results[0]);
+}
+
+// ─── Detail Panel ─────────────────────────────────────────────────────────────
+function showDetail(result) {
+  selectedSymbol = result.symbol;
+  renderAgentGrid(result.agent_scores);
+
+  const tp = result.trade_plan;
+  const scoreColor = result.score >= 80 ? 'var(--green)' : result.score >= 65 ? 'var(--amber)' : 'var(--red)';
+  const dirText = result.direction === 'bullish' ? '▲ LONG' : result.direction === 'bearish' ? '▼ SHORT' : '◆ NEUTRAL';
+
+  const agentRadar = Object.entries(result.agent_scores || {}).map(([key, d]) => {
+    const sc = Math.round(d.score);
+    const name = AGENTS.find(a => a.key === key)?.name || key;
+    const col = sc >= 70 ? 'var(--green)' : sc >= 50 ? 'var(--amber)' : 'var(--red)';
+    const dirMark = d.direction === 'bullish' ? '▲' : d.direction === 'bearish' ? '▼' : '◆';
+    return `<div class="radar-item">
+      <div class="radar-name">${name}</div>
+      <div class="radar-score" style="color:${col}">${sc}</div>
+      <div class="radar-dir" style="color:${col}">${dirMark} ${d.direction}</div>
+      <div class="radar-bar"><div class="radar-bar-fill" style="width:${sc}%;background:${col}"></div></div>
+    </div>`;
+  }).join('');
+
+  document.getElementById('detailArea').innerHTML = `
+    <div class="detail-panel">
+      <div class="detail-header">
+        <div class="detail-symbol">${result.symbol}</div>
+        <div class="detail-market">${result.market.toUpperCase()}</div>
+        <div style="margin-left:auto;text-align:right">
+          <div class="detail-score" style="color:${scoreColor}">${result.score}</div>
+          <div style="font-size:10px;color:var(--muted)">MASTER SCORE</div>
+        </div>
+      </div>
+
+      <div class="detail-grid">
+        <div class="detail-metric">
+          <div class="detail-metric-label">Direction</div>
+          <div class="detail-metric-value ${result.direction==='bullish'?'dir-bull':result.direction==='bearish'?'dir-bear':'dir-neut'}">${dirText}</div>
+        </div>
+        <div class="detail-metric">
+          <div class="detail-metric-label">Conviction</div>
+          <div class="detail-metric-value" style="color:${result.conviction==='high'?'var(--green)':result.conviction==='medium'?'var(--amber)':'var(--red)'}">${result.conviction.toUpperCase()}</div>
+        </div>
+        <div class="detail-metric">
+          <div class="detail-metric-label">Risk : Reward</div>
+          <div class="detail-metric-value" style="color:var(--accent)">${tp.risk_reward_t1} : 1</div>
+        </div>
+      </div>
+
+      <!-- Trade Plan -->
+      <div class="section-title">Trade Plan</div>
+      <div class="trade-plan">
+        <div class="trade-row">
+          <span class="trade-label">Entry Zone</span>
+          <span class="trade-value entry-val">${tp.entry_zone?.low} – ${tp.entry_zone?.high}</span>
+        </div>
+        <div class="trade-row">
+          <span class="trade-label">Stop Loss</span>
+          <span class="trade-value stop-val">▼ ${tp.stop_loss}</span>
+        </div>
+        <div class="trade-row">
+          <span class="trade-label">Target 1</span>
+          <span class="trade-value t1-val">▲ ${tp.target_1} &nbsp;<small style="color:var(--muted)">(50% close)</small></span>
+        </div>
+        <div class="trade-row">
+          <span class="trade-label">Target 2</span>
+          <span class="trade-value t2-val">▲ ${tp.target_2} &nbsp;<small style="color:var(--muted)">(trail stop)</small></span>
+        </div>
+        <div class="trade-row">
+          <span class="trade-label">ATR</span>
+          <span class="trade-value" style="color:var(--muted)">${tp.atr}</span>
+        </div>
+      </div>
+
+      <!-- Agent Radar -->
+      <div class="section-title" style="margin-top:16px">Agent Breakdown</div>
+      <div class="radar-container">${agentRadar}</div>
+    </div>`;
+}
+
+// ─── Scanning UI ──────────────────────────────────────────────────────────────
+function showScanning(active) {
+  const el = document.getElementById('scanOverlay');
+  el.classList.toggle('active', active);
+  document.getElementById('scanBtn').disabled = active;
+  if (active) {
+    document.getElementById('scanProgressFill').style.width = '0%';
+    document.getElementById('scanLog').innerHTML = '';
+    setStatusOnline(false);
+  } else {
+    setStatusOnline(true);
+  }
+}
+
+function updateProgress(pct) {
+  document.getElementById('scanProgressFill').style.width = pct + '%';
+}
+
+function updateScanLog(lines) {
+  const log = document.getElementById('scanLog');
+  log.innerHTML = lines.map(l => `<div class="scan-log-line">${l}</div>`).join('');
+}
+
+function setStatusOnline(online) {
+  const dot = document.getElementById('statusDot');
+  const txt = document.getElementById('statusText');
+  dot.style.background = online ? 'var(--green)' : 'var(--amber)';
+  dot.style.boxShadow = `0 0 6px ${online ? 'var(--green)' : 'var(--amber)'}`;
+  txt.textContent = online ? 'READY' : 'SCANNING...';
+}
+
+function showError(msg) {
+  const el = document.getElementById('errorMsg');
+  el.textContent = msg;
+  el.classList.toggle('show', !!msg);
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+init();
+</script>
+</body>
+</html>

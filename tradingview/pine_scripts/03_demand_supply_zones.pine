@@ -1,0 +1,67 @@
+// TA Agent System — Demand & Supply Zone Detector
+// Identifies institutional order blocks (Rally-Base-Rally, Drop-Base-Drop)
+
+//@version=5
+indicator("TA Agent | Demand & Supply Zones", overlay=true, max_bars_back=500)
+
+// ── Inputs ──────────────────────────────────────────────────────────────
+impulseStrength = input.float(0.015, "Min Impulse Strength %", minval=0.005)
+showDemand  = input.bool(true, "Show Demand Zones")
+showSupply  = input.bool(true, "Show Supply Zones")
+demandColor = input.color(color.new(#00E676, 75), "Demand Zone")
+supplyColor = input.color(color.new(#FF1744, 75), "Supply Zone")
+maxZones    = input.int(3, "Max Zones to Show", minval=1, maxval=5)
+
+// ── Impulse Detection ─────────────────────────────────────────────────────
+bodySize(i) => math.abs(close[i] - open[i])
+totalRange(i) => high[i] - low[i]
+isClean(i) => totalRange(i) > 0 ? bodySize(i) / totalRange(i) > 0.6 : false
+isBullImpulse = close > open and (close - open) / open >= impulseStrength and isClean(0)
+isBearImpulse = open > close and (open - close) / open >= impulseStrength and isClean(0)
+
+// Base detection: small candles before impulse
+isBase(i) => totalRange(i) > 0 ? bodySize(i) / totalRange(i) < 0.4 : true
+
+// Demand Zone: base + bull impulse (DBR or RBR)
+demandZone = isBase(1) and isBullImpulse
+// Supply Zone: base + bear impulse (RBD or DBD)  
+supplyZone = isBase(1) and isBearImpulse
+
+// ── Draw Zones ────────────────────────────────────────────────────────────
+var int demandCount = 0
+var int supplyCount = 0
+
+if demandZone and showDemand and demandCount < maxZones
+    box.new(bar_index-2, math.max(open[1], close[1]),
+            bar_index+50, math.min(open[1], close[1]),
+            bgcolor=demandColor, border_color=color.new(#00E676, 30), border_width=1)
+    label.new(bar_index, math.min(open[1], close[1]), "DEMAND", 
+              color=color.new(#00E676,60), textcolor=color.white, 
+              yloc=yloc.price, size=size.small)
+    demandCount += 1
+
+if supplyZone and showSupply and supplyCount < maxZones
+    box.new(bar_index-2, math.max(open[1], close[1]),
+            bar_index+50, math.min(open[1], close[1]),
+            bgcolor=supplyColor, border_color=color.new(#FF1744, 30), border_width=1)
+    label.new(bar_index, math.max(open[1], close[1]), "SUPPLY",
+              color=color.new(#FF1744,60), textcolor=color.white,
+              yloc=yloc.price, size=size.small)
+    supplyCount += 1
+
+// ── Fair Value Gap (FVG / Imbalance) ─────────────────────────────────────
+bullFVG = low[0] > high[2]   // gap between candle[-2] high and current low
+bearFVG = high[0] < low[2]   // gap between candle[-2] low and current high
+
+if bullFVG
+    box.new(bar_index-2, low, bar_index+20, high[2], 
+            bgcolor=color.new(#00E676, 88), border_color=color.new(#00E676,50))
+if bearFVG
+    box.new(bar_index-2, high, bar_index+20, low[2],
+            bgcolor=color.new(#FF1744, 88), border_color=color.new(#FF1744,50))
+
+// ── Alerts ────────────────────────────────────────────────────────────────
+alertcondition(demandZone, "Demand Zone Formed", '{"symbol":"{{ticker}}","market":"DETECT","alert_type":"demand_zone","timeframe":"{{interval}}","price":{{close}}}')
+alertcondition(supplyZone, "Supply Zone Formed", '{"symbol":"{{ticker}}","market":"DETECT","alert_type":"supply_zone","timeframe":"{{interval}}","price":{{close}}}')
+alertcondition(bullFVG, "Bull FVG", "Bullish FVG on {{ticker}} | Price: {{close}}")
+alertcondition(bearFVG, "Bear FVG", "Bearish FVG on {{ticker}} | Price: {{close}}")

@@ -1,0 +1,64 @@
+# TA Agent System — Scoring Thresholds and Configuration
+
+scoring:
+  watchlist_minimum: 70        # Score >= this = add to watchlist
+  premium_setup: 80            # Score >= this = high priority
+  avoid_below: 40              # Score < this = skip entirely
+  
+  # Per-agent score weights (must sum to 1.0)
+  agent_weights:
+    chart_setup:        0.08
+    market_structure:   0.12
+    trend:              0.10
+    support_resistance: 0.10
+    demand_supply:      0.10
+    candlestick:        0.07
+    breakouts:          0.08
+    volume:             0.09
+    chart_patterns:     0.07
+    mtf:                0.10
+    trade_planning:     0.05
+    liquidity:          0.04
+
+filters:
+  min_rr_ratio: 2.0            # Minimum Risk:Reward to include in output
+  min_adx: 20                  # Minimum ADX for trending setups
+  min_volume_ratio: 1.2        # Minimum volume relative to 20-day avg
+  require_htf_alignment: true  # Monthly + Weekly must agree with trade direction
+
+markets:
+  stocks:
+    default_exchange: "NSE"
+    volatility_class: "medium"
+    volume_source: "actual"
+    
+  crypto:
+    default_exchange: "BINANCE"
+    volatility_class: "high"
+    volume_source: "actual"
+    note: "Use weekly as monthly equivalent for young coins"
+    
+  forex:
+    default_exchange: "FX"
+    volatility_class: "low"
+    volume_source: "tick_proxy"
+    note: "No centralized volume — use tick volume as proxy"
+    
+  commodities:
+    default_exchange: "MCX"
+    volatility_class: "medium"
+    volume_source: "actual"
+    note: "Watch contract rollover dates — artificial volume spikes"
+    
+  indices:
+    default_exchange: "NSE"
+    volatility_class: "low"
+    volume_source: "actual"
+    note: "Always analyze index before individual components"
+
+pipeline:
+  mode: "all"                  # sequential | parallel | hierarchical | all
+  max_concurrent_agents: 12
+  timeout_seconds: 30
+  retry_on_failure: true
+  max_retries: 2

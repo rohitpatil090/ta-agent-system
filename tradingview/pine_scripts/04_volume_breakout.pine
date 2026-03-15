@@ -1,0 +1,74 @@
+// TA Agent System — Volume + Breakout Scanner
+// Detects real breakouts with volume confirmation, dry pullbacks, climax
+
+//@version=5
+indicator("TA Agent System — Volume & Breakout", overlay=true)
+
+// ─── Inputs ─────────────────────────────────────────────────────────────────
+vol_period   = input.int(20,  "Volume Average Period")
+vol_mult     = input.float(1.5, "Breakout Volume Multiplier", step=0.1)
+range_period = input.int(20,  "Range Lookback for Breakout")
+climax_mult  = input.float(3.0, "Climax Volume Multiplier", step=0.5)
+
+// ─── Volume Analysis ─────────────────────────────────────────────────────────
+avg_vol   = ta.sma(volume, vol_period)
+vol_ratio = volume / avg_vol
+
+high_vol_breakout = vol_ratio >= vol_mult
+low_vol_pullback  = vol_ratio <= 0.7
+climax_vol        = vol_ratio >= climax_mult
+
+// ─── Breakout Detection ─────────────────────────────────────────────────────
+range_high = ta.highest(high, range_period)[1]
+range_low  = ta.lowest(low,  range_period)[1]
+
+range_breakout_up   = close > range_high and high_vol_breakout
+range_breakdown     = close < range_low  and high_vol_breakout
+
+// ─── Retest Logic ─────────────────────────────────────────────────────────────
+var float last_breakout_level = na
+var string last_breakout_dir  = ""
+
+if range_breakout_up
+    last_breakout_level := range_high
+    last_breakout_dir   := "up"
+
+if range_breakdown
+    last_breakout_level := range_low
+    last_breakout_dir   := "down"
+
+// Retest: price returns to breakout level with low volume
+retest_up   = not na(last_breakout_level) and last_breakout_dir == "up"   and low <= last_breakout_level * 1.005 and close > last_breakout_level and low_vol_pullback
+retest_down = not na(last_breakout_level) and last_breakout_dir == "down" and high >= last_breakout_level * 0.995 and close < last_breakout_level and low_vol_pullback
+
+// ─── Plotting ────────────────────────────────────────────────────────────────
+plotshape(range_breakout_up,  "Breakout Up",   style=shape.triangleup,   location=location.belowbar, color=color.lime,   size=size.small)
+plotshape(range_breakdown,    "Breakdown",     style=shape.triangledown, location=location.abovebar, color=color.red,    size=size.small)
+plotshape(retest_up,          "Retest Hold",   style=shape.circle,       location=location.belowbar, color=color.aqua,   size=size.tiny)
+plotshape(climax_vol and not range_breakout_up and not range_breakdown, "Climax Vol",
+          style=shape.xcross, location=location.abovebar, color=color.orange, size=size.small)
+
+// Volume bars coloring
+barcolor(high_vol_breakout ? (close > open ? color.new(color.lime, 20) : color.new(color.red, 20)) : na)
+barcolor(low_vol_pullback  ? color.new(color.gray, 40) : na)
+barcolor(climax_vol        ? color.new(color.orange, 20) : na)
+
+// Volume histogram
+vol_color = high_vol_breakout ? color.lime : low_vol_pullback ? color.gray : color.new(color.blue, 40)
+
+// ─── Alerts ─────────────────────────────────────────────────────────────────
+alertcondition(range_breakout_up,
+    "Volume-Confirmed Bullish Breakout",
+    '{"symbol":"{{ticker}}","signal":"breakout_bullish","volume_ratio":{{volume}},"price":{{close}},"timeframe":"{{interval}}"}')
+
+alertcondition(range_breakdown,
+    "Volume-Confirmed Bearish Breakdown",
+    '{"symbol":"{{ticker}}","signal":"breakdown_bearish","price":{{close}},"timeframe":"{{interval}}"}')
+
+alertcondition(retest_up,
+    "Dry Retest of Breakout Level — Buy Opportunity",
+    '{"symbol":"{{ticker}}","signal":"retest_buy","price":{{close}},"level":{{low}},"timeframe":"{{interval}}"}')
+
+alertcondition(climax_vol and (high == ta.highest(high, 20) or low == ta.lowest(low, 20)),
+    "Climax Volume at Extreme — Potential Reversal",
+    '{"symbol":"{{ticker}}","signal":"climax_reversal","price":{{close}},"timeframe":"{{interval}}"}')

@@ -1,0 +1,6 @@
+GC=F
+SI=F
+CL=F
+BZ=F
+NG=F
+HG=F

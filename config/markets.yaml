@@ -1,0 +1,79 @@
+# TA Agent System — Market Configuration
+# All markets the scanner covers
+
+markets:
+  nse_stocks:
+    enabled: true
+    provider: yfinance
+    suffix: ".NS"
+    watchlist: watchlists/nse_stocks.txt
+    timeframes: [monthly, weekly, daily, 4h, 1h]
+    scan_interval_minutes: 15
+
+  bse_stocks:
+    enabled: true
+    provider: yfinance
+    suffix: ".BO"
+    watchlist: watchlists/bse_stocks.txt
+    timeframes: [monthly, weekly, daily, 4h, 1h]
+    scan_interval_minutes: 15
+
+  crypto:
+    enabled: true
+    provider: ccxt
+    exchange: binance
+    watchlist: watchlists/crypto.txt
+    timeframes: [1M, 1w, 1d, 4h, 1h, 15m]
+    scan_interval_minutes: 5
+
+  forex:
+    enabled: true
+    provider: yfinance
+    suffix: "=X"
+    watchlist: watchlists/forex.txt
+    timeframes: [monthly, weekly, daily, 4h, 1h]
+    scan_interval_minutes: 15
+
+  commodities:
+    enabled: true
+    provider: yfinance
+    watchlist: watchlists/commodities.txt
+    timeframes: [monthly, weekly, daily, 4h, 1h]
+    scan_interval_minutes: 30
+
+  indices:
+    enabled: true
+    provider: yfinance
+    watchlist: watchlists/indices.txt
+    timeframes: [monthly, weekly, daily, 4h, 1h]
+    scan_interval_minutes: 15
+
+# Timeframe mapping to yfinance intervals
+timeframe_map:
+  monthly: "1mo"
+  weekly: "1wk"
+  daily: "1d"
+  4h: "4h"
+  1h: "1h"
+  15m: "15m"
+
+# Scoring weights (must sum to 1.0)
+agent_weights:
+  chart_setup: 0.05
+  market_structure: 0.12
+  trend_analysis: 0.10
+  support_resistance: 0.10
+  demand_supply: 0.10
+  candlestick: 0.08
+  breakouts: 0.08
+  volume: 0.10
+  chart_patterns: 0.07
+  mtf_alignment: 0.12
+  liquidity: 0.08
+  trade_planning: 0.00  # Output only — does not score
+
+# Minimum score to be included in top picks
+min_qualifying_score: 65
+
+# Top N picks per market category
+top_picks_count: 5

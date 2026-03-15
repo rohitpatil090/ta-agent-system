@@ -1,0 +1,8 @@
+^NSEI
+^BSESN
+^GSPC
+^DJI
+^IXIC
+^FTSE
+^N225
+^HSI

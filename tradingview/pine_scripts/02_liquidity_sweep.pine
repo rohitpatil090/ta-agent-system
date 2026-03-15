@@ -1,0 +1,78 @@
+// TA Agent System — Liquidity Sweep Detector
+// Detects BSL/SSL sweeps and Equal Highs/Lows
+
+//@version=5
+indicator("TA Agent | Liquidity Sweep", overlay=true, max_bars_back=500)
+
+// ── Inputs ──────────────────────────────────────────────────────────────
+swingLen   = input.int(8,    "Swing Length",     minval=3)
+eqTolerance = input.float(0.003, "EQ Level Tolerance %", minval=0.001, maxval=0.02)
+showZones  = input.bool(true, "Show Liquidity Zones")
+bullColor  = input.color(color.new(#00E676, 80), "Bull Zone")
+bearColor  = input.color(color.new(#FF1744, 80), "Bear Zone")
+
+// ── Swing Points ─────────────────────────────────────────────────────────
+swingHigh = ta.pivothigh(high, swingLen, swingLen)
+swingLow  = ta.pivotlow(low,  swingLen, swingLen)
+
+var float[] sh_levels = array.new_float()
+var float[] sl_levels = array.new_float()
+
+if not na(swingHigh)
+    array.push(sh_levels, swingHigh)
+    if array.size(sh_levels) > 10
+        array.shift(sh_levels)
+
+if not na(swingLow)
+    array.push(sl_levels, swingLow)
+    if array.size(sl_levels) > 10
+        array.shift(sl_levels)
+
+// ── Equal High / Low Detection ───────────────────────────────────────────
+equalHighDetected = false
+equalLowDetected  = false
+var float eqHighLevel = na
+var float eqLowLevel  = na
+
+if array.size(sh_levels) >= 2
+    for i = 0 to array.size(sh_levels) - 2
+        for j = i + 1 to array.size(sh_levels) - 1
+            h1 = array.get(sh_levels, i)
+            h2 = array.get(sh_levels, j)
+            if math.abs(h1 - h2) / h1 <= eqTolerance
+                equalHighDetected := true
+                eqHighLevel := (h1 + h2) / 2
+
+if array.size(sl_levels) >= 2
+    for i = 0 to array.size(sl_levels) - 2
+        for j = i + 1 to array.size(sl_levels) - 1
+            l1 = array.get(sl_levels, i)
+            l2 = array.get(sl_levels, j)
+            if math.abs(l1 - l2) / l1 <= eqTolerance
+                equalLowDetected := true
+                eqLowLevel := (l1 + l2) / 2
+
+// ── Sweep Detection ───────────────────────────────────────────────────────
+bslSweep = not na(eqHighLevel) and high[1] > eqHighLevel and close < eqHighLevel
+sslSweep = not na(eqLowLevel)  and low[1]  < eqLowLevel  and close > eqLowLevel
+
+// ── Visuals ───────────────────────────────────────────────────────────────
+if equalHighDetected and showZones and not na(eqHighLevel)
+    line.new(bar_index-30, eqHighLevel, bar_index, eqHighLevel, color=bearColor, width=2, style=line.style_dotted)
+    label.new(bar_index, eqHighLevel, "EQH (BSL)", color=color.new(bearColor,70), textcolor=color.white, size=size.small)
+
+if equalLowDetected and showZones and not na(eqLowLevel)
+    line.new(bar_index-30, eqLowLevel, bar_index, eqLowLevel, color=bullColor, width=2, style=line.style_dotted)
+    label.new(bar_index, eqLowLevel, "EQL (SSL)", color=color.new(bullColor,70), textcolor=color.white, size=size.small)
+
+plotshape(bslSweep, "BSL Swept", shape.triangledown, location.abovebar, color.red,  size=size.normal)
+plotshape(sslSweep, "SSL Swept", shape.triangleup,   location.belowbar, color.green, size=size.normal)
+
+bgcolor(bslSweep ? color.new(color.red,  90) : na)
+bgcolor(sslSweep ? color.new(color.green,90) : na)
+
+// ── Alerts ───────────────────────────────────────────────────────────────
+alertcondition(bslSweep, "BSL Sweep", '{"symbol":"{{ticker}}","market":"DETECT","alert_type":"bsl_sweep","timeframe":"{{interval}}","price":{{close}}}')
+alertcondition(sslSweep, "SSL Sweep", '{"symbol":"{{ticker}}","market":"DETECT","alert_type":"ssl_sweep","timeframe":"{{interval}}","price":{{close}}}')
+alertcondition(equalHighDetected, "EQH Formed", "Equal Highs (BSL) formed on {{ticker}} at {{close}}")
+alertcondition(equalLowDetected,  "EQL Formed", "Equal Lows (SSL) formed on {{ticker}} at {{close}}")

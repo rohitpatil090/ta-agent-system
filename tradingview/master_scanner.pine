@@ -1,0 +1,297 @@
+// ================================================================
+// TA Agent System — Master Pine Script v1.0
+// Compatible with: TradingView (Pine Script v5)
+// 
+// This script detects signals for ALL 12 agent sections and fires
+// webhook alerts to your local FastAPI server.
+//
+// SETUP:
+// 1. Add this indicator to any chart
+// 2. Set your webhook URL in the alert settings
+// 3. The alert JSON will trigger your backend analysis
+// ================================================================
+
+//@version=5
+indicator("TA Agent System - Master Scanner", overlay=true, max_lines_count=500, max_labels_count=500)
+
+// ── Inputs ─────────────────────────────────────────────────────────
+grp_setup = "Chart Setup"
+show_labels = input.bool(true, "Show Signal Labels", group=grp_setup)
+show_zones  = input.bool(true, "Show Demand/Supply Zones", group=grp_setup)
+atr_len     = input.int(14, "ATR Length", group=grp_setup)
+vol_ma_len  = input.int(20, "Volume MA Length", group=grp_setup)
+swing_len   = input.int(5, "Swing Detection Length", group=grp_setup)
+
+grp_liq = "Liquidity"
+liq_lookback = input.int(50, "Liquidity Pool Lookback", group=grp_liq)
+sweep_atr    = input.float(0.3, "Sweep Wick ATR Multiplier", group=grp_liq)
+
+// ── Core Calculations ──────────────────────────────────────────────
+atr       = ta.atr(atr_len)
+vol_ma    = ta.sma(volume, vol_ma_len)
+vol_ratio = volume / vol_ma
+
+// ── Swing High / Low Detection ─────────────────────────────────────
+swingH = ta.pivothigh(high, swing_len, swing_len)
+swingL = ta.pivotlow(low,  swing_len, swing_len)
+
+var float lastSwingH = na
+var float lastSwingL = na
+var float prevSwingH = na
+var float prevSwingL = na
+
+if not na(swingH)
+    prevSwingH := lastSwingH
+    lastSwingH := swingH
+
+if not na(swingL)
+    prevSwingL := lastSwingL
+    lastSwingL := swingL
+
+// ── Market Structure ───────────────────────────────────────────────
+bullStructure = not na(lastSwingH) and not na(lastSwingL) and not na(prevSwingH) and not na(prevSwingL) and lastSwingH > prevSwingH and lastSwingL > prevSwingL
+bearStructure = not na(lastSwingH) and not na(lastSwingL) and not na(prevSwingH) and not na(prevSwingL) and lastSwingH < prevSwingH and lastSwingL < prevSwingL
+
+// BOS Detection
+bos_bull = not na(swingH) and close > lastSwingH[1] and bullStructure
+bos_bear = not na(swingL) and close < lastSwingL[1] and bearStructure
+
+// CHoCH Detection
+choch_bull = not na(swingH) and close > lastSwingH[1] and bearStructure
+choch_bear = not na(swingL) and close < lastSwingL[1] and bullStructure
+
+// ── Trend Analysis ─────────────────────────────────────────────────
+ema_fast = ta.ema(close, 20)
+ema_slow = ta.ema(close, 50)
+ema_trend= ta.ema(close, 200)
+
+trendUp   = close > ema_trend and ema_fast > ema_slow
+trendDown = close < ema_trend and ema_fast < ema_slow
+
+// ── Volume Analysis ────────────────────────────────────────────────
+highVolBreakout = vol_ratio >= 1.5
+dryPullback     = vol_ratio <= 0.6 and trendUp and close > ema_fast
+climaxVol       = vol_ratio >= 3.0
+weakParticip    = vol_ratio < 0.8 and (close > close[1])
+
+// ── Demand Zone Detection (DBR / RBR) ─────────────────────────────
+var float demandTop    = na
+var float demandBottom = na
+var bool  demandActive = false
+
+// Strong bullish departure candle
+bullDeparture = close > open and (close - open) > atr * 1.5 and volume > vol_ma * 1.2
+// Base: narrow range candle before departure
+baseCandle = (high - low) < atr * 0.7
+
+// DBR: drop into base, then rally
+dbr_signal = baseCandle[1] and bullDeparture and low[1] < low[2]
+if dbr_signal
+    demandTop    := high[1]
+    demandBottom := low[1]
+    demandActive := true
+
+// ── Supply Zone Detection (RBD / DBD) ─────────────────────────────
+var float supplyTop    = na
+var float supplyBottom = na
+var bool  supplyActive = false
+
+bearDeparture = close < open and (open - close) > atr * 1.5 and volume > vol_ma * 1.2
+
+rbd_signal = baseCandle[1] and bearDeparture and high[1] > high[2]
+if rbd_signal
+    supplyTop    := high[1]
+    supplyBottom := low[1]
+    supplyActive := true
+
+// ── Liquidity Pool Detection ───────────────────────────────────────
+// Equal Highs (Buy-Side Liquidity)
+equalHighs = math.abs(high - ta.highest(high, liq_lookback)[1]) < atr * 0.3 and high == ta.highest(high, 3)
+
+// Equal Lows (Sell-Side Liquidity)
+equalLows  = math.abs(low - ta.lowest(low, liq_lookback)[1]) < atr * 0.3 and low == ta.lowest(low, 3)
+
+// Liquidity Sweep Detection
+bsl_swept = high > ta.highest(high, liq_lookback)[1] and close < ta.highest(high, liq_lookback)[1]
+ssl_swept = low  < ta.lowest(low,   liq_lookback)[1] and close > ta.lowest(low,   liq_lookback)[1]
+
+// ── Candlestick Patterns ───────────────────────────────────────────
+bodySize  = math.abs(close - open)
+upperWick = high - math.max(close, open)
+lowerWick = math.min(close, open) - low
+fullRange = high - low
+
+// Pin Bar Bullish
+pinBarBull = lowerWick > bodySize * 2 and upperWick < bodySize * 0.5 and close > open
+
+// Pin Bar Bearish
+pinBarBear = upperWick > bodySize * 2 and lowerWick < bodySize * 0.5 and close < open
+
+// Engulfing
+bullEngulf = close > open and close > open[1] and open < close[1] and bodySize > bodySize[1]
+bearEngulf = close < open and close < open[1] and open > close[1] and bodySize > bodySize[1]
+
+// Inside Bar
+insideBar = high < high[1] and low > low[1]
+
+// Marubozu
+bullMaru = close > open and upperWick < atr * 0.1 and lowerWick < atr * 0.1 and bodySize > atr * 1.2
+bearMaru = close < open and upperWick < atr * 0.1 and lowerWick < atr * 0.1 and bodySize > atr * 1.2
+
+// ── Chart Patterns ─────────────────────────────────────────────────
+// Ascending Triangle: flat resistance + rising lows
+highs_equal  = math.abs(high - high[5]) < atr * 0.5 and math.abs(high - high[10]) < atr * 0.5
+lows_rising  = low > low[5] and low[5] > low[10]
+ascTriangle  = highs_equal and lows_rising
+
+// Descending Triangle: flat support + falling highs
+lows_equal   = math.abs(low - low[5]) < atr * 0.5 and math.abs(low - low[10]) < atr * 0.5
+highs_falling= high < high[5] and high[5] < high[10]
+descTriangle = lows_equal and highs_falling
+
+// Bull Flag: strong pole + controlled pullback
+pole_up      = close[10] - close[15] > atr * 3
+flag_pullback= close < close[5] and (close[5] - close) < (close[10] - close[15]) * 0.382
+bullFlag     = pole_up and flag_pullback
+
+// ── Breakout Detection ─────────────────────────────────────────────
+recentHigh   = ta.highest(high, 20)[1]
+recentLow    = ta.lowest(low, 20)[1]
+
+rangeBreakout  = close > recentHigh and vol_ratio >= 1.5
+rangeBreakdown = close < recentLow  and vol_ratio >= 1.5
+
+// ── COMPOSITE SIGNAL SCORING ───────────────────────────────────────
+// Score each agent's signal (0 = no signal, 1 = signal present)
+score_structure   = (bullStructure ? 1 : 0) + (bos_bull ? 1 : 0) + (choch_bull ? 1 : 0)
+score_trend       = (trendUp ? 1 : 0)
+score_volume      = (highVolBreakout ? 1 : 0) + (dryPullback ? 1 : 0)
+score_demand      = (dbr_signal ? 1 : 0)
+score_candlestick = (pinBarBull ? 1 : 0) + (bullEngulf ? 1 : 0) + (bullMaru ? 1 : 0)
+score_breakout    = (rangeBreakout ? 1 : 0)
+score_pattern     = (ascTriangle ? 1 : 0) + (bullFlag ? 1 : 0)
+score_liquidity   = (ssl_swept ? 1 : 0)
+
+totalScore = score_structure + score_trend + score_volume + score_demand + score_candlestick + score_breakout + score_pattern + score_liquidity
+
+// High-conviction threshold
+highConviction = totalScore >= 5
+
+// ── VISUAL PLOTS ───────────────────────────────────────────────────
+// Market Structure
+plotshape(bos_bull and show_labels,  title="BOS ↑", location=location.belowbar, color=color.new(color.teal, 0),   style=shape.triangleup,   size=size.small, text="BOS")
+plotshape(bos_bear and show_labels,  title="BOS ↓", location=location.abovebar, color=color.new(color.red, 0),    style=shape.triangledown, size=size.small, text="BOS")
+plotshape(choch_bull and show_labels,title="CHoCH↑", location=location.belowbar, color=color.new(color.green, 20),style=shape.triangleup,   size=size.tiny,  text="CHoCH")
+plotshape(choch_bear and show_labels,title="CHoCH↓", location=location.abovebar, color=color.new(color.orange,20),style=shape.triangledown, size=size.tiny,  text="CHoCH")
+
+// Candlestick Patterns
+plotshape(pinBarBull and show_labels, title="PinBar↑", location=location.belowbar, color=color.new(color.lime, 20), style=shape.circle, size=size.tiny, text="PB")
+plotshape(pinBarBear and show_labels, title="PinBar↓", location=location.abovebar, color=color.new(color.red, 20),  style=shape.circle, size=size.tiny, text="PB")
+plotshape(bullEngulf and show_labels, title="BullE",   location=location.belowbar, color=color.new(color.teal, 10), style=shape.square, size=size.tiny, text="BE")
+plotshape(bearEngulf and show_labels, title="BearE",   location=location.abovebar, color=color.new(color.red, 10),  style=shape.square, size=size.tiny, text="BE")
+
+// Liquidity Sweeps
+plotshape(ssl_swept and show_labels, title="SSL Swept", location=location.belowbar, color=color.new(color.yellow, 0), style=shape.labelup, size=size.small, text="SSL↑", textcolor=color.black)
+plotshape(bsl_swept and show_labels, title="BSL Swept", location=location.abovebar, color=color.new(color.purple, 0), style=shape.labeldown, size=size.small, text="BSL↓", textcolor=color.white)
+
+// High Conviction Signals
+plotshape(highConviction and trendUp and show_labels,  title="HC Long",  location=location.belowbar, color=color.new(color.lime, 0),   style=shape.flag, size=size.normal, text="HC")
+plotshape(highConviction and trendDown and show_labels,title="HC Short", location=location.abovebar, color=color.new(color.fuchsia,0), style=shape.flag, size=size.normal, text="HC")
+
+// Demand/Supply Zones
+demandColor = color.new(color.lime, 85)
+supplyColor = color.new(color.red, 85)
+
+var box demandBox = na
+var box supplyBox = na
+
+if dbr_signal and show_zones
+    if not na(demandBox)
+        box.delete(demandBox)
+    demandBox := box.new(bar_index - 3, demandTop, bar_index + 20, demandBottom, border_color=color.lime, bgcolor=demandColor, border_width=1)
+
+if rbd_signal and show_zones
+    if not na(supplyBox)
+        box.delete(supplyBox)
+    supplyBox := box.new(bar_index - 3, supplyTop, bar_index + 20, supplyBottom, border_color=color.red, bgcolor=supplyColor, border_width=1)
+
+// Volume Bars
+barcolor(climaxVol ? color.new(color.yellow, 20) : na)
+barcolor(dryPullback ? color.new(color.teal, 40) : na)
+barcolor(highConviction and trendUp ? color.new(color.lime, 30) : na)
+
+// Info Table
+var table infoTable = table.new(position.top_right, 3, 14, border_width=1)
+if barstate.islast
+    // Header
+    table.cell(infoTable, 0, 0, "Agent", text_color=color.white, bgcolor=color.rgb(20,20,40), text_size=size.small)
+    table.cell(infoTable, 1, 0, "Signal", text_color=color.white, bgcolor=color.rgb(20,20,40), text_size=size.small)
+    table.cell(infoTable, 2, 0, "Score", text_color=color.white, bgcolor=color.rgb(20,20,40), text_size=size.small)
+
+    agents = array.from("Structure", "Trend", "S/R Zone", "Demand", "Candlestick", "Breakout", "Volume", "Pattern", "Liquidity", "MTF", "──────", "TOTAL")
+    signals = array.from(
+        bullStructure ? "HH/HL ✓" : bearStructure ? "LH/LL ✓" : "Sideways",
+        trendUp ? "Uptrend ✓" : trendDown ? "Downtrend" : "Mixed",
+        close > ema_fast ? "Above EMA" : "Below EMA",
+        dbr_signal ? "DBR ✓" : demandActive ? "Near Zone" : "—",
+        bullEngulf ? "Bull Engulf" : pinBarBull ? "Pin Bar" : bullMaru ? "Marubozu" : "—",
+        rangeBreakout ? "Breakout ✓" : rangeBreakdown ? "Breakdown" : "Ranging",
+        highVolBreakout ? "High Vol ✓" : dryPullback ? "Dry Pullback" : climaxVol ? "Climax!" : "Normal",
+        bullFlag ? "Bull Flag" : ascTriangle ? "Asc.Triangle" : descTriangle ? "Desc.Triangle" : "—",
+        ssl_swept ? "SSL Swept ✓" : bsl_swept ? "BSL Swept" : equalLows ? "SSL Pool" : "—",
+        trendUp and bullStructure ? "Aligned ✓" : trendDown and bearStructure ? "Aligned ✓" : "Mixed",
+        "──────────",
+        str.tostring(totalScore) + " / 12"
+    )
+    scores = array.from(
+        str.tostring(score_structure),
+        str.tostring(score_trend),
+        close > ema_fast ? "1" : "0",
+        str.tostring(score_demand),
+        str.tostring(score_candlestick),
+        str.tostring(score_breakout),
+        str.tostring(score_volume),
+        str.tostring(score_pattern),
+        str.tostring(score_liquidity),
+        trendUp and bullStructure ? "1" : "0",
+        "—",
+        str.tostring(totalScore)
+    )
+
+    for i = 0 to array.size(agents) - 1
+        rowBg = i == array.size(agents) - 1 ? color.rgb(20, 60, 20) : i % 2 == 0 ? color.rgb(15,15,30) : color.rgb(20,20,40)
+        table.cell(infoTable, 0, i + 1, array.get(agents, i),  text_color=color.new(color.white, 20), bgcolor=rowBg, text_size=size.tiny)
+        table.cell(infoTable, 1, i + 1, array.get(signals, i), text_color=color.new(color.lime, 10),  bgcolor=rowBg, text_size=size.tiny)
+        table.cell(infoTable, 2, i + 1, array.get(scores, i),  text_color=color.new(color.yellow, 0), bgcolor=rowBg, text_size=size.tiny)
+
+// ── ALERTS ────────────────────────────────────────────────────────
+// Configure these alerts to fire webhooks to your backend
+// Webhook URL: http://your-server:8000/webhook/tradingview
+
+alertcondition(highConviction and trendUp,
+    title="High Conviction Long Setup",
+    message='{"symbol":"{{ticker}}","exchange":"{{exchange}}","interval":"{{interval}}","alert_name":"HC_LONG","close":{{close}},"signal_type":"BUY","score":' + str.tostring(totalScore) + '}')
+
+alertcondition(highConviction and trendDown,
+    title="High Conviction Short Setup",
+    message='{"symbol":"{{ticker}}","exchange":"{{exchange}}","interval":"{{interval}}","alert_name":"HC_SHORT","close":{{close}},"signal_type":"SELL","score":' + str.tostring(totalScore) + '}')
+
+alertcondition(ssl_swept,
+    title="Sell-Side Liquidity Sweep (Bullish)",
+    message='{"symbol":"{{ticker}}","exchange":"{{exchange}}","interval":"{{interval}}","alert_name":"SSL_SWEPT","close":{{close}},"signal_type":"BUY"}')
+
+alertcondition(bsl_swept,
+    title="Buy-Side Liquidity Sweep (Bearish)",
+    message='{"symbol":"{{ticker}}","exchange":"{{exchange}}","interval":"{{interval}}","alert_name":"BSL_SWEPT","close":{{close}},"signal_type":"SELL"}')
+
+alertcondition(bos_bull,
+    title="Break of Structure Bullish",
+    message='{"symbol":"{{ticker}}","exchange":"{{exchange}}","interval":"{{interval}}","alert_name":"BOS_BULL","close":{{close}},"signal_type":"BUY"}')
+
+alertcondition(dbr_signal,
+    title="Demand Zone Formed (DBR)",
+    message='{"symbol":"{{ticker}}","exchange":"{{exchange}}","interval":"{{interval}}","alert_name":"DEMAND_ZONE","close":{{close}},"signal_type":"ZONE"}')
+
+alertcondition(rangeBreakout and highVolBreakout,
+    title="High Volume Range Breakout",
+    message='{"symbol":"{{ticker}}","exchange":"{{exchange}}","interval":"{{interval}}","alert_name":"VOL_BREAKOUT","close":{{close}},"signal_type":"BUY"}')
